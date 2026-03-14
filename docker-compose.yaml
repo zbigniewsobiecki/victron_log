@@ -1,0 +1,12 @@
+services:
+  alloy:
+    image: grafana/alloy:latest
+    restart: always
+    network_mode: host
+    environment:
+      - GRAFANA_PROMETHEUS_URL=${GRAFANA_PROMETHEUS_URL}
+      - GRAFANA_PROMETHEUS_USER=${GRAFANA_PROMETHEUS_USER}
+      - GRAFANA_API_KEY=${GRAFANA_API_KEY}
+    volumes:
+      - ./alloy-config.alloy:/etc/alloy/config.alloy:ro
+    command: ["run", "/etc/alloy/config.alloy", "--stability.level=generally-available"]
