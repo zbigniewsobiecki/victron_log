@@ -1,5 +1,5 @@
 prometheus.scrape "victron" {
-  targets         = [{"__address__" = "host.docker.internal:9120"}]
+  targets         = [{"__address__" = "localhost:9120"}]
   forward_to      = [prometheus.remote_write.grafana_cloud.receiver]
   scrape_interval = "30s"
 }
