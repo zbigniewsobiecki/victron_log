@@ -17,8 +17,11 @@ from victron_ble.devices import detect_device_type
 # --- Configuration ---
 VICTRON_ADVERTISEMENT_KEY = os.environ["VICTRON_ADVERTISEMENT_KEY"]
 VICTRON_MANUFACTURER_ID = 0x02E1
-LOG_INTERVAL_SECONDS = 30
-CSV_FILENAME = "victron_log.csv"
+TIMEZONE = ZoneInfo(os.environ.get("VICTRON_TIMEZONE", "UTC"))
+CSV_FILENAME = os.environ.get("VICTRON_CSV_FILE", "victron_log.csv")
+LOG_INTERVAL_SECONDS = int(os.environ.get("VICTRON_LOG_INTERVAL", "30"))
+PROMETHEUS_PORT = int(os.environ.get("VICTRON_METRICS_PORT", "9120"))
+DEVICE_FILTER = os.environ.get("VICTRON_DEVICE_FILTER", "SmartSolar")
 FIELDNAMES = [
     "timestamp",
     "device_model",
@@ -47,12 +50,9 @@ yield_today = Gauge("victron_solar_yield_today_watt_hours", "Solar yield today i
 charge_state = Enum("victron_solar_charge_state", "Charge controller state", METRIC_LABELS, states=CHARGE_STATES)
 last_update = Gauge("victron_solar_last_update_timestamp_seconds", "Unix timestamp of last BLE update", METRIC_LABELS)
 
-PROMETHEUS_PORT = 9120
-
 # --- Script ---
 
 console = Console()
-# Dictionary to store the most recent data for each device
 latest_device_data = {}
 
 
@@ -85,15 +85,13 @@ def detection_callback(device: BLEDevice, advertisement_data: AdvertisementData)
         parser_instance = device_parser(VICTRON_ADVERTISEMENT_KEY)
         parsed_data = parser_instance.parse(victron_payload)
     except Exception:
-        # Gracefully ignore any packets that fail to parse
         return
 
     device_model = parsed_data.get_model_name()
 
-    if "SmartSolar" not in device_model:
+    if DEVICE_FILTER not in device_model:
         return
 
-    # Update the global dictionary with the latest data for this device
     labels = {"device_address": device.address, "device_model": device_model}
     state_name = parsed_data.get_charge_state().name
 
@@ -106,7 +104,6 @@ def detection_callback(device: BLEDevice, advertisement_data: AdvertisementData)
         "yield_today_wh": parsed_data.get_yield_today(),
     }
 
-    # Update Prometheus metrics
     solar_power.labels(**labels).set(parsed_data.get_solar_power())
     battery_voltage.labels(**labels).set(parsed_data.get_battery_voltage())
     battery_current.labels(**labels).set(parsed_data.get_battery_charging_current())
@@ -123,13 +120,9 @@ async def log_data_periodically():
     """
     while True:
         await asyncio.sleep(LOG_INTERVAL_SECONDS)
-        
-        # --- MODIFIED LINE ---
-        # Generate a timestamp with the Polish timezone
-        timestamp = datetime.now(ZoneInfo("Europe/Warsaw")).isoformat()
-        # --- END MODIFIED LINE ---
-        
-        # Create a copy of the items to avoid race conditions
+
+        timestamp = datetime.now(TIMEZONE).isoformat()
+
         data_to_log = list(latest_device_data.items())
 
         if not data_to_log:
@@ -145,7 +138,7 @@ async def log_data_periodically():
                     **data,
                 }
                 writer.writerow(row)
-        
+
         console.print(f"[bold green]Successfully logged data for {len(data_to_log)} device(s) at {timestamp}[/bold green]")
 
 
@@ -164,31 +157,29 @@ async def main():
     console.print("Press Ctrl+C to stop.")
 
     try:
-        # Start the scanner
         await scanner.start()
-        # Start the periodic logging task
         logging_task = asyncio.create_task(log_data_periodically())
-        
-        # Keep the script running
+
         while True:
             await asyncio.sleep(1)
-            
+
     except asyncio.CancelledError:
         pass
     finally:
-        # Stop the scanner
         await scanner.stop()
         console.print("\n[bold red]Scanner stopped.[/bold red]")
-        # Cancel the logging task
         if logging_task:
             logging_task.cancel()
             console.print("[bold red]Logging task stopped.[/bold red]")
 
 
-if __name__ == "__main__":
+def main_sync():
+    """Synchronous entry point for the console script."""
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
         pass
 
 
+if __name__ == "__main__":
+    main_sync()

@@ -13,3 +13,6 @@ wheels/
 *.log
 *.csv
 .env
+
+# macOS
+.DS_Store
