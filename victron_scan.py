@@ -15,7 +15,7 @@ from bleak.backends.scanner import AdvertisementData
 from victron_ble.devices import detect_device_type
 
 # --- Configuration ---
-VICTRON_ADVERTISEMENT_KEY = "b2de6c3108ca55ba7c5b6c6156260a76"
+VICTRON_ADVERTISEMENT_KEY = os.environ["VICTRON_ADVERTISEMENT_KEY"]
 VICTRON_MANUFACTURER_ID = 0x02E1
 LOG_INTERVAL_SECONDS = 30
 CSV_FILENAME = "victron_log.csv"
